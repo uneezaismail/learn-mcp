@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-05",
+  "observability": {
+    "enabled": true
+  },
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "8e1bcb4b0e8f4ff89128d934743468e4"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "c7159661-5c15-4134-916c-eb1bc76d8d1a"
+    }
+  ],
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-04.uneezaismail.workers.dev"
+  },
+  "alias": {
+    "ai": "./src/ai-stub.ts"
+  }
+}
