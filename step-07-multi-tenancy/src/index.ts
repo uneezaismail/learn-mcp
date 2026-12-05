@@ -1,0 +1,1124 @@
+import "./zod-init";
+import { AsyncLocalStorage } from "node:async_hooks";
+import {
+  McpServer,
+  ResourceNotFoundError,
+  ResourceTemplate,
+} from "@modelcontextprotocol/server";
+import { createMcpHandler } from "agents/mcp/server";
+import { requireMcpAuth } from "@better-auth/mcp";
+import * as z from "zod/v4";
+import { createAuth, resolveTenantContext, type AuthEnv } from "./auth";
+import {
+  renderConsentPage,
+  renderInvitationsPage,
+  renderLoginPage,
+} from "./auth-pages";
+import {
+  BUSINESS_QUESTIONS,
+  DESIGN_COMPARISONS,
+  QUESTION_DESCRIPTIONS,
+  createOrder,
+  forTenant,
+  getCompanySettings,
+  getOrderById,
+  listOrders,
+  runBusinessQuestion,
+  runDesignComparison,
+  updateCompanySettings,
+  type SqlRunner,
+} from "./db";
+import type { TenantContext } from "./tenant";
+
+export interface Env extends AuthEnv {
+  DB: D1Database;
+  TENANT_KV?: KVNamespace;
+  HYPERDRIVE?: Hyperdrive;
+  HYPERDRIVE_ENTERPRISE?: Hyperdrive;
+  DATABASE_URL?: string;
+  ENTERPRISE_DATABASE_URL?: string;
+  BETTER_AUTH_SECRET: string;
+  BETTER_AUTH_URL?: string;
+}
+
+interface RequestContext {
+  env: Partial<Env>;
+  tenantCtx: TenantContext;
+  sqlRunnerOverride?: SqlRunner;
+}
+
+const requestContextStorage = new AsyncLocalStorage<RequestContext>();
+
+function getRequestContext(): RequestContext {
+  const ctx = requestContextStorage.getStore();
+  if (!ctx) {
+    throw new Error("Request context missing for authenticated MCP call.");
+  }
+  return ctx;
+}
+
+function isAdminRole(role: string): boolean {
+  return role === "admin" || role === "owner";
+}
+
+function registerMultiTenantFeatures(
+  server: McpServer,
+  getContext: () => RequestContext
+): void {
+  const runInTenant = async <T>(
+    fn: (tx: SqlRunner, tenantCtx: TenantContext) => Promise<T>
+  ): Promise<T> => {
+    const ctx = getContext();
+    return forTenant(
+      ctx.env,
+      ctx.tenantCtx,
+      (tx) => fn(tx, ctx.tenantCtx),
+      ctx.sqlRunnerOverride
+    );
+  };
+
+  // ==========================================
+  // 1. SALES DATA TOOLS (Tier-transparent)
+  // ==========================================
+
+  server.registerTool(
+    "list_orders",
+    {
+      description:
+        "Lists orders for your current company with optional filters and cursor pagination.",
+      inputSchema: z.object({
+        customerId: z.string().min(1).max(100).optional(),
+        productId: z.string().min(1).max(100).optional(),
+        status: z.enum(["pending", "completed", "cancelled"]).optional(),
+        dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        cursor: z.string().min(1).max(150).optional(),
+        limit: z.number().int().min(1).max(50).default(5),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => {
+      try {
+        let currentTenant: TenantContext | null = null;
+        const result = await runInTenant((tx, tenantCtx) => {
+          currentTenant = tenantCtx;
+          return listOrders(tx, tenantCtx.orgId, args);
+        });
+        const tenantCtx = currentTenant!;
+        const lines = result.orders.map(
+          (o) =>
+            `- ${o.order_id} | ${o.order_date} | ${o.customer_name} (${o.customer_id}) | ${o.status} | ${o.item_count} item(s) | total: ${o.order_total}`
+        );
+        const summary =
+          result.orders.length === 0
+            ? "No matching orders found."
+            : `Returned ${result.orders.length} order(s) [${tenantCtx.tier} tier]:\n${lines.join("\n")}` +
+              (result.hasMore
+                ? `\n\nMore orders available. nextCursor: ${result.nextCursor}`
+                : "\n\n(End of list)");
+
+        return {
+          content: [{ type: "text" as const, text: summary }],
+          structuredContent: {
+            orgId: tenantCtx.orgId,
+            tier: tenantCtx.tier,
+            ...result,
+          },
+        };
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.message.startsWith("Invalid cursor")
+            ? err.message
+            : "Could not list orders.";
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: msg }],
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_order",
+    {
+      description:
+        "Retrieves a single order and its line items by exact orderId for your current company. Returns an identical Not found error if missing or owned by another company.",
+      inputSchema: z.object({
+        orderId: z.string().min(1).max(100).describe("Exact order ID (e.g. 'ORD-1001')"),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ orderId }) => {
+      try {
+        const ctx = getContext();
+        const order = await runInTenant((tx, tenantCtx) =>
+          getOrderById(tx, tenantCtx.orgId, orderId)
+        );
+        if (!order) {
+          return {
+            isError: true,
+            content: [{ type: "text" as const, text: `Not found: order '${orderId}' does not exist.` }],
+          };
+        }
+        const itemsText = order.items
+          .map(
+            (it) =>
+              `- #${it.line_no} ${it.product_name} (${it.product_id}): ${it.quantity} x ${it.unit_price} = ${it.line_total}`
+          )
+          .join("\n");
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: `Order ${order.order_id} (${order.order_date}, ${order.status})\nCustomer: ${order.customer_name} (${order.city})\nTotal: ${order.order_total}\n\n${itemsText}`,
+            },
+          ],
+          structuredContent: { orgId: ctx.tenantCtx.orgId, ...order },
+        };
+      } catch {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: `Not found: order '${orderId}' does not exist.` }],
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_sales_summary",
+    {
+      description:
+        "Returns compact sales totals grouped by 'month', 'product', or 'customer' for your company.",
+      inputSchema: z.object({
+        groupBy: z
+          .enum(["month", "product", "customer"])
+          .describe("Grouping dimension: 'month', 'product', or 'customer'"),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ groupBy }) => {
+      const questionMap = {
+        month: "monthly_revenue",
+        product: "top_products",
+        customer: "best_customers",
+      } as const;
+      const question = questionMap[groupBy];
+
+      try {
+        const ctx = getContext();
+        const rows = await runInTenant((tx, tenantCtx) =>
+          runBusinessQuestion(tx, tenantCtx.orgId, question)
+        );
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: `Sales summary grouped by ${groupBy} (${rows.length} row(s)):\n${JSON.stringify(rows, null, 2)}`,
+            },
+          ],
+          structuredContent: {
+            orgId: ctx.tenantCtx.orgId,
+            groupBy,
+            rowCount: rows.length,
+            rows,
+          },
+        };
+      } catch {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: "Could not compute sales summary." }],
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "create_order",
+    {
+      description:
+        "Creates a new order and its line items in one transaction for your current company, copying each product's current catalog_price into unit_price.",
+      inputSchema: z.object({
+        customerId: z.string().min(1).max(100),
+        orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        items: z
+          .array(
+            z.object({
+              productId: z.string().min(1).max(100),
+              quantity: z.number().int().min(1).max(10000),
+            })
+          )
+          .min(1)
+          .max(50),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const ctx = getContext();
+        const created = await runInTenant((tx, tenantCtx) =>
+          createOrder(tx, tenantCtx.orgId, args)
+        );
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: `Order '${created.orderId}' created for ${created.customerName} (${created.itemCount} item(s), total: ${created.orderTotal}).`,
+            },
+          ],
+          structuredContent: { orgId: ctx.tenantCtx.orgId, ...created },
+        };
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.message.startsWith("Not found:")
+            ? err.message
+            : "Order creation failed due to validation or constraint checks.";
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: msg }],
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "describe_schema",
+    {
+      description: "Describes the Neon Postgres sales tables, columns, keys, and RLS policies.",
+      inputSchema: z.object({
+        schemaFilter: z.enum(["all", "public", "staging"]).default("public"),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ schemaFilter }) => {
+      try {
+        const columns = await runInTenant(async (tx) => {
+          const schemaClause =
+            schemaFilter === "all"
+              ? "table_schema IN ('public', 'staging')"
+              : "table_schema = $1";
+          const params = schemaFilter === "all" ? [] : [schemaFilter];
+          return tx(
+            `SELECT table_schema, table_name, column_name, data_type, is_nullable
+             FROM information_schema.columns
+             WHERE ${schemaClause} AND table_name != 'schema_migrations'
+             ORDER BY table_schema, table_name, ordinal_position`,
+            params
+          );
+        });
+        const tables = Array.from(new Set(columns.map((c) => `${c.table_schema}.${c.table_name}`)));
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: `Tables (${schemaFilter}): ${tables.join(", ")}. All business tables enforce forced RLS bound to app.tenant_id.`,
+            },
+          ],
+          structuredContent: { schemaFilter, tables, columns },
+        };
+      } catch {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: "Error describing schema." }],
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "answer_business_question",
+    {
+      description:
+        "Answers one of ten fixed, parameterized business questions for your company inside an RLS-scoped transaction.",
+      inputSchema: z.object({
+        question: z.enum(BUSINESS_QUESTIONS),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ question }) => {
+      try {
+        const ctx = getContext();
+        const rows = await runInTenant((tx, tenantCtx) =>
+          runBusinessQuestion(tx, tenantCtx.orgId, question)
+        );
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: `Question '${question}' (${QUESTION_DESCRIPTIONS[question]}):\n${JSON.stringify(rows, null, 2)}`,
+            },
+          ],
+          structuredContent: { orgId: ctx.tenantCtx.orgId, question, rowCount: rows.length, rows },
+        };
+      } catch {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: "Error running business question." }],
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "compare_designs",
+    {
+      description: "Compares staging.flat_sales against normalized 3NF tables under RLS.",
+      inputSchema: z.object({
+        comparison: z.enum(DESIGN_COMPARISONS),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ comparison }) => {
+      try {
+        const ctx = getContext();
+        const result = await runInTenant((tx, tenantCtx) =>
+          runDesignComparison(tx, tenantCtx.orgId, comparison)
+        );
+        return {
+          content: [{ type: "text" as const, text: result.explanation }],
+          structuredContent: { orgId: ctx.tenantCtx.orgId, ...result },
+        };
+      } catch {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: "Error comparing designs." }],
+        };
+      }
+    }
+  );
+
+  // ==========================================
+  // 2. MULTI-TENANT SETTINGS & LIFECYCLE TOOLS
+  // ==========================================
+
+  server.registerTool(
+    "list_my_companies",
+    {
+      description:
+        "Lists all companies you belong to and shows which company this OAuth token is currently scoped to. Note: to work in a different company, disconnect and reconnect choosing that company (no tool switches the active company).",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const { env, tenantCtx } = getContext();
+      if (!env.DB) {
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: `Current company: ${tenantCtx.orgId} (role: ${tenantCtx.role}, tier: ${tenantCtx.tier}). Reconnect to switch companies.`,
+            },
+          ],
+          structuredContent: {
+            activeCompany: tenantCtx.orgId,
+            activeRole: tenantCtx.role,
+            activeTier: tenantCtx.tier,
+            companies: [{ organizationId: tenantCtx.orgId, role: tenantCtx.role, tier: tenantCtx.tier }],
+            howToSwitch: "Reconnect this MCP connector in Claude or ChatGPT and pick another company during consent.",
+          },
+        };
+      }
+
+      const res = await env.DB.prepare(
+        `SELECT o.id AS organizationId, o.name, o.slug, o.metadata, m.role
+         FROM member m
+         JOIN organization o ON o.id = m.organizationId
+         WHERE m.userId = ?
+         ORDER BY m.createdAt ASC`
+      )
+        .bind(tenantCtx.userId)
+        .all<{ organizationId: string; name: string; slug: string; metadata: string | null; role: string }>();
+
+      const companies = (res.results ?? []).map((r) => {
+        let tier = "shared";
+        if (r.metadata) {
+          try {
+            const m = JSON.parse(r.metadata) as { tier?: string };
+            if (m.tier === "enterprise") tier = "enterprise";
+          } catch {
+            // default shared
+          }
+        }
+        return {
+          organizationId: r.organizationId,
+          name: r.name,
+          slug: r.slug,
+          role: r.role,
+          tier,
+          isCurrentSession: r.organizationId === tenantCtx.orgId,
+        };
+      });
+
+      const listText = companies
+        .map(
+          (c) =>
+            `- ${c.name} (${c.organizationId}) | role: ${c.role} | tier: ${c.tier}${c.isCurrentSession ? " [CURRENT]" : ""}`
+        )
+        .join("\n");
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `You belong to ${companies.length} company(s):\n${listText}\n\nTo switch companies, reconnect this connector and choose the target company during authorization.`,
+          },
+        ],
+        structuredContent: {
+          activeCompany: tenantCtx.orgId,
+          activeRole: tenantCtx.role,
+          activeTier: tenantCtx.tier,
+          companies,
+          howToSwitch: "Reconnect this MCP connector in Claude or ChatGPT and pick another company during consent.",
+        },
+      };
+    }
+  );
+
+  server.registerTool(
+    "get_company_settings",
+    {
+      description:
+        "Gets your current company's currency, fiscal year start month, and sales threshold (cached per tenant in Workers KV under org:<orgId>:settings).",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const ctx = getContext();
+      try {
+        const settings = await getCompanySettings(ctx.env, ctx.tenantCtx, ctx.sqlRunnerOverride);
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: `Settings for ${ctx.tenantCtx.orgId} (${settings.source}): currency=${settings.currency}, fiscalYearStartMonth=${settings.fiscalYearStartMonth}, salesThreshold=${settings.salesThreshold}.`,
+            },
+          ],
+          structuredContent: { ...settings },
+        };
+      } catch {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: "Could not load company settings." }],
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "update_company_settings",
+    {
+      description:
+        "Admin-only: updates your company's currency, fiscal year start month, and sales threshold in Neon Postgres (under RLS) and invalidates the KV cache.",
+      inputSchema: z.object({
+        currency: z.enum(["PKR", "USD", "EUR", "GBP", "AED"]),
+        fiscalYearStartMonth: z.number().int().min(1).max(12),
+        salesThreshold: z.number().min(0).max(1000000000),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async (args) => {
+      const ctx = getContext();
+      if (!isAdminRole(ctx.tenantCtx.role)) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: `Forbidden (403): Only company admins can update settings. Your current role is '${ctx.tenantCtx.role}'.`,
+            },
+          ],
+        };
+      }
+
+      try {
+        const updated = await updateCompanySettings(
+          ctx.env,
+          ctx.tenantCtx,
+          args,
+          ctx.sqlRunnerOverride
+        );
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: `Updated settings for ${ctx.tenantCtx.orgId}: currency=${updated.currency}, fiscalYearStartMonth=${updated.fiscalYearStartMonth}, salesThreshold=${updated.salesThreshold}. Cache invalidated.`,
+            },
+          ],
+          structuredContent: { ...updated },
+        };
+      } catch {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: "Could not update company settings." }],
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "invite_member",
+    {
+      description:
+        "Admin-only: creates a pending invitation by email for your current company. The server sends no email, so the invitee signs in and accepts it on /invitations with a verified matching email.",
+      inputSchema: z.object({
+        email: z.string().email().max(200),
+        role: z.enum(["member", "admin"]).default("member"),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async ({ email, role }) => {
+      const { env, tenantCtx } = getContext();
+      if (!isAdminRole(tenantCtx.role)) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: `Forbidden (403): Only company admins can invite members. Your current role is '${tenantCtx.role}'.`,
+            },
+          ],
+        };
+      }
+
+      if (!env.DB) {
+        return { isError: true, content: [{ type: "text" as const, text: "Auth database (DB) is not available." }] };
+      }
+
+      const normalizedEmail = email.trim().toLowerCase();
+      const existingUser = await env.DB.prepare("SELECT id FROM user WHERE LOWER(email) = ?")
+        .bind(normalizedEmail)
+        .first<{ id: string }>();
+
+      if (existingUser) {
+        const existingMember = await env.DB.prepare(
+          "SELECT id FROM member WHERE organizationId = ? AND userId = ?"
+        )
+          .bind(tenantCtx.orgId, existingUser.id)
+          .first<{ id: string }>();
+        if (existingMember) {
+          return {
+            isError: true,
+            content: [{ type: "text" as const, text: `User '${normalizedEmail}' is already a member of this company.` }],
+          };
+        }
+      }
+
+      const now = new Date().toISOString();
+      const invId = `inv_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      await env.DB.prepare(
+        "INSERT INTO invitation (id, organizationId, email, role, status, expiresAt, createdAt, inviterId) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)"
+      )
+        .bind(invId, tenantCtx.orgId, normalizedEmail, role, expiresAt, now, tenantCtx.userId)
+        .run();
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `Invitation '${invId}' created for '${normalizedEmail}' with role '${role}' in company '${tenantCtx.orgId}'. Because the server sends no email, ask them to sign in with that verified email and accept at /invitations.`,
+          },
+        ],
+        structuredContent: { status: "invited", invitationId: invId, orgId: tenantCtx.orgId, email: normalizedEmail, role },
+      };
+    }
+  );
+
+  server.registerTool(
+    "remove_member",
+    {
+      description:
+        "Admin-only: removes a member by email from your current company. Their next MCP request is immediately rejected.",
+      inputSchema: z.object({
+        email: z.string().email().max(200),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async ({ email }) => {
+      const { env, tenantCtx } = getContext();
+      if (!isAdminRole(tenantCtx.role)) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: `Forbidden (403): Only company admins can remove members. Your current role is '${tenantCtx.role}'.`,
+            },
+          ],
+        };
+      }
+
+      if (!env.DB) {
+        return { isError: true, content: [{ type: "text" as const, text: "Auth database (DB) is not available." }] };
+      }
+
+      const normalizedEmail = email.trim().toLowerCase();
+      const targetUser = await env.DB.prepare("SELECT id FROM user WHERE LOWER(email) = ?")
+        .bind(normalizedEmail)
+        .first<{ id: string }>();
+
+      if (!targetUser) {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: `Not found: member '${normalizedEmail}' does not exist in this company.` }],
+        };
+      }
+
+      if (targetUser.id === tenantCtx.userId) {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: "You cannot remove yourself from the active company." }],
+        };
+      }
+
+      const del = await env.DB.prepare("DELETE FROM member WHERE organizationId = ? AND userId = ?")
+        .bind(tenantCtx.orgId, targetUser.id)
+        .run();
+
+      if (!del.meta || del.meta.changes === 0) {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: `Not found: member '${normalizedEmail}' does not exist in this company.` }],
+        };
+      }
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `Removed '${normalizedEmail}' from company '${tenantCtx.orgId}'. Their access is revoked immediately.`,
+          },
+        ],
+        structuredContent: { removed: true, orgId: tenantCtx.orgId, email: normalizedEmail },
+      };
+    }
+  );
+
+  server.registerTool(
+    "list_company_members",
+    {
+      description:
+        "Admin-only tool: lists all members and their roles in your current company. Returns 403 for non-admin members.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const { env, tenantCtx } = getContext();
+      if (!isAdminRole(tenantCtx.role)) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: `Forbidden (403): Only company admins can list company members. Your current role is '${tenantCtx.role}'.`,
+            },
+          ],
+        };
+      }
+      if (!env.DB) {
+        return { isError: true, content: [{ type: "text" as const, text: "Auth database (DB) is not available." }] };
+      }
+
+      const result = await env.DB.prepare(
+        `SELECT m.id, m.userId, m.role, m.createdAt, u.name, u.email
+         FROM member m
+         JOIN user u ON m.userId = u.id
+         WHERE m.organizationId = ?
+         ORDER BY m.createdAt ASC`
+      )
+        .bind(tenantCtx.orgId)
+        .all<{ id: string; userId: string; role: string; createdAt: string; name: string; email: string }>();
+
+      const members = result.results ?? [];
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `Company ${tenantCtx.orgId} has ${members.length} member(s):\n` +
+              members.map((m) => `- ${m.name} <${m.email}> [${m.role}]`).join("\n"),
+          },
+        ],
+        structuredContent: { orgId: tenantCtx.orgId, total: members.length, members },
+      };
+    }
+  );
+
+  // ==========================================
+  // 3. RESOURCES & PROMPTS (Tenant-scoped)
+  // ==========================================
+
+  server.registerResource(
+    "order_resource",
+    new ResourceTemplate("order://{id}", {
+      list: async () => {
+        const res = await runInTenant((tx, tenantCtx) =>
+          listOrders(tx, tenantCtx.orgId, { limit: 25 })
+        );
+        return {
+          resources: res.orders.map((o) => ({
+            uri: `order://${String(o.order_id)}`,
+            name: `${String(o.order_id)} — ${String(o.customer_name)}`,
+            description: `Order ${String(o.order_id)} (${String(o.order_date)}, total: ${String(o.order_total)})`,
+            mimeType: "application/json",
+          })),
+        };
+      },
+    }),
+    {
+      title: "Stockroom Order",
+      description: "An order scoped to the signed-in company.",
+      mimeType: "application/json",
+    },
+    async (uri, { id }) => {
+      const orderId = Array.isArray(id) ? id[0] : id;
+      const ctx = getContext();
+      const order = await runInTenant((tx, tenantCtx) =>
+        getOrderById(tx, tenantCtx.orgId, orderId)
+      );
+      if (!order) {
+        throw new ResourceNotFoundError(uri.href);
+      }
+      return {
+        contents: [
+          {
+            uri: uri.href,
+            text: JSON.stringify({ orgId: ctx.tenantCtx.orgId, ...order }, null, 2),
+            mimeType: "application/json",
+          },
+        ],
+      };
+    }
+  );
+
+  server.registerPrompt(
+    "sales_briefing",
+    {
+      title: "Company Sales Briefing",
+      description: "Prepares an executive sales briefing strictly for the caller's active company.",
+      argsSchema: z.object({
+        focus: z
+          .string()
+          .max(100)
+          .optional()
+          .describe("Optional focus area (e.g. 'top products', 'recent orders')"),
+      }),
+    },
+    async ({ focus }) => {
+      const ctx = getContext();
+      const instruction = focus
+        ? `Using get_company_settings, get_sales_summary, and list_orders for my active company (${ctx.tenantCtx.orgId}), prepare a concise sales briefing focused on: ${focus}.`
+        : `Using get_company_settings, get_sales_summary, and list_orders for my active company (${ctx.tenantCtx.orgId}), prepare a concise executive sales briefing.`;
+      return {
+        messages: [
+          {
+            role: "user" as const,
+            content: { type: "text" as const, text: instruction },
+          },
+        ],
+      };
+    }
+  );
+}
+
+/**
+ * Builds a configured McpServer bound to explicit env/tenantCtx/sqlRunnerOverride (for tests),
+ * or reading per-request context from AsyncLocalStorage during Worker fetch calls.
+ */
+export function createServer(
+  env?: Partial<Env>,
+  tenantCtx?: TenantContext,
+  sqlRunnerOverride?: SqlRunner
+): McpServer {
+  const server = new McpServer(
+    {
+      name: "learn-mcp-step-07",
+      version: "1.0.0",
+    },
+    {
+      instructions:
+        "Multi-tenant Stockroom Sales MCP server. Company identity, role, and isolation tier come strictly from the verified token and D1 membership.",
+    }
+  );
+
+  const resolveContext = (): RequestContext => {
+    if (env && tenantCtx) {
+      return { env, tenantCtx, sqlRunnerOverride };
+    }
+    return getRequestContext();
+  };
+
+  registerMultiTenantFeatures(server, resolveContext);
+  return server;
+}
+
+const mcpHandler = createMcpHandler(() => createServer(), {
+  route: "/mcp",
+  allowedOriginHostnames: "*",
+});
+
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, Mcp-Protocol-Version, DPoP",
+};
+
+function withCors(response: Response): Response {
+  const headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(CORS_HEADERS)) {
+    if (!headers.has(k)) {
+      headers.set(k, v);
+    }
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    const baseURL = env.BETTER_AUTH_URL || url.origin;
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    if (url.pathname === "/login" && request.method === "GET") {
+      return renderLoginPage(url.search);
+    }
+    if (url.pathname === "/consent" && request.method === "GET") {
+      return renderConsentPage(url.searchParams);
+    }
+    if (url.pathname === "/invitations" && request.method === "GET") {
+      return renderInvitationsPage();
+    }
+    if (url.pathname === "/logout" && request.method === "GET") {
+      const headers = new Headers({
+        Location: `/login${url.search}`,
+      });
+      for (const cookieName of [
+        "better-auth.session_token",
+        "__Secure-better-auth.session_token",
+        "better-auth.session_data",
+        "__Secure-better-auth.session_data",
+      ]) {
+        headers.append(
+          "Set-Cookie",
+          `${cookieName}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`
+        );
+      }
+      return new Response(null, { status: 302, headers });
+    }
+
+    const auth = createAuth(env, baseURL);
+
+    // Helper endpoints used by /consent (company picker) and /invitations (verified email check)
+    if (url.pathname === "/api/tenant/my-companies" && request.method === "GET") {
+      const session = await auth.api.getSession({ headers: request.headers });
+      if (!session?.user) {
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const rows = await env.DB.prepare(
+        `SELECT o.id AS organizationId, o.name, o.metadata, m.role
+         FROM member m
+         JOIN organization o ON o.id = m.organizationId
+         WHERE m.userId = ?
+         ORDER BY m.createdAt ASC`
+      )
+        .bind(session.user.id)
+        .all<{ organizationId: string; name: string; metadata: string | null; role: string }>();
+
+      const companies = (rows.results ?? []).map((r) => {
+        let tier = "shared";
+        if (r.metadata) {
+          try {
+            if ((JSON.parse(r.metadata) as { tier?: string }).tier === "enterprise") tier = "enterprise";
+          } catch {
+            // shared
+          }
+        }
+        return { organizationId: r.organizationId, name: r.name, role: r.role, tier };
+      });
+      const activeOrganizationId =
+        (session.session as { activeOrganizationId?: string | null }).activeOrganizationId ?? null;
+      return Response.json({ activeOrganizationId, companies });
+    }
+
+    if (url.pathname === "/api/tenant/my-invitations" && request.method === "GET") {
+      const session = await auth.api.getSession({ headers: request.headers });
+      if (!session?.user) {
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const userRow = await env.DB.prepare(
+        "SELECT email, emailVerified FROM user WHERE id = ?"
+      )
+        .bind(session.user.id)
+        .first<{ email: string; emailVerified: number }>();
+
+      const rows = await env.DB.prepare(
+        `SELECT i.id, i.organizationId, i.role, i.expiresAt, o.name AS organizationName
+         FROM invitation i
+         JOIN organization o ON o.id = i.organizationId
+         WHERE LOWER(i.email) = LOWER(?) AND i.status = 'pending'
+         ORDER BY i.createdAt DESC`
+      )
+        .bind(userRow?.email ?? session.user.email)
+        .all<{ id: string; organizationId: string; role: string; expiresAt: string; organizationName: string }>();
+
+      return Response.json({
+        email: userRow?.email ?? session.user.email,
+        emailVerified: Boolean(userRow?.emailVerified),
+        invitations: rows.results ?? [],
+      });
+    }
+
+    if (url.pathname === "/api/tenant/accept-invitation" && request.method === "POST") {
+      const session = await auth.api.getSession({ headers: request.headers });
+      if (!session?.user) {
+        return Response.json({ error: "Sign in required." }, { status: 401 });
+      }
+      const userRow = await env.DB.prepare(
+        "SELECT id, email, emailVerified FROM user WHERE id = ?"
+      )
+        .bind(session.user.id)
+        .first<{ id: string; email: string; emailVerified: number }>();
+
+      if (!userRow || !userRow.emailVerified) {
+        return Response.json(
+          {
+            error:
+              "Forbidden: Your email must be verified before accepting an invitation (this server sends no email).",
+          },
+          { status: 403 }
+        );
+      }
+
+      const body = (await request.json().catch(() => ({}))) as { invitationId?: string };
+      if (!body.invitationId) {
+        return Response.json({ error: "invitationId is required." }, { status: 400 });
+      }
+
+      const inv = await env.DB.prepare(
+        "SELECT id, organizationId, email, role, status, expiresAt FROM invitation WHERE id = ?"
+      )
+        .bind(body.invitationId)
+        .first<{
+          id: string;
+          organizationId: string;
+          email: string;
+          role: string;
+          status: string;
+          expiresAt: string;
+        }>();
+
+      if (
+        !inv ||
+        inv.status !== "pending" ||
+        inv.email.trim().toLowerCase() !== userRow.email.trim().toLowerCase() ||
+        new Date(inv.expiresAt).getTime() < Date.now()
+      ) {
+        return Response.json(
+          { error: "Not found: matching pending invitation does not exist or has expired." },
+          { status: 404 }
+        );
+      }
+
+      const now = new Date().toISOString();
+      const memberId = `mem_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, ?, ?)"
+        ).bind(memberId, inv.organizationId, userRow.id, inv.role || "member", now),
+        env.DB.prepare("UPDATE invitation SET status = 'accepted' WHERE id = ?").bind(inv.id),
+      ]);
+
+      return Response.json({ accepted: true, organizationId: inv.organizationId, role: inv.role });
+    }
+
+    if (url.pathname.startsWith("/api/auth") || url.pathname.startsWith("/.well-known/")) {
+      const effectiveReq =
+        url.pathname === "/.well-known/oauth-authorization-server"
+          ? new Request(`${url.origin}/.well-known/oauth-authorization-server/api/auth`, request)
+          : request;
+      const authRes = await auth.handler(effectiveReq);
+      return withCors(authRes);
+    }
+
+    if (url.pathname === "/mcp" || url.pathname === "/mcp/") {
+      const protectedHandler = requireMcpAuth(
+        auth,
+        async (req, claims) => {
+          const userId = claims.sub;
+          if (!userId) {
+            return withCors(
+              new Response(
+                JSON.stringify({
+                  jsonrpc: "2.0",
+                  error: { code: -32001, message: "Token missing 'sub' claim." },
+                  id: null,
+                }),
+                { status: 401, headers: { "Content-Type": "application/json" } }
+              )
+            );
+          }
+
+          const orgIdFromToken = typeof claims.org_id === "string" ? claims.org_id : undefined;
+
+          const tenantCtx = await resolveTenantContext(env, userId, orgIdFromToken);
+          if ("error" in tenantCtx) {
+            return withCors(
+              new Response(
+                JSON.stringify({
+                  jsonrpc: "2.0",
+                  error: { code: -32003, message: tenantCtx.error },
+                  id: null,
+                }),
+                { status: tenantCtx.status, headers: { "Content-Type": "application/json" } }
+              )
+            );
+          }
+
+          const reqUrl = new URL(req.url);
+          const normalizedReq =
+            reqUrl.pathname === "/mcp/"
+              ? new Request(req.url.replace(/\/mcp\/(?=\?|$)/, "/mcp"), req)
+              : req;
+
+          const mcpRes = await requestContextStorage.run(
+            { env, tenantCtx },
+            () => mcpHandler(normalizedReq, env, ctx)
+          );
+          return withCors(mcpRes);
+        },
+        { resource: `${baseURL}/mcp` }
+      );
+
+      const res = await protectedHandler(request);
+      return withCors(res);
+    }
+
+    if (url.pathname === "/" || url.pathname === "/health") {
+      return withCors(
+        new Response(
+          JSON.stringify({
+            status: "healthy",
+            name: "learn-mcp-step-07",
+            mcpEndpoint: "/mcp",
+            auth: "Better Auth (OAuth 2.1 + CIMD + DCR + Organization + Enterprise SSO) on D1",
+            tenancy: "Hybrid (Shared RLS Hyperdrive + Dedicated Enterprise Hyperdrive + TENANT_KV)",
+          }),
+          { headers: { "Content-Type": "application/json" } }
+        )
+      );
+    }
+
+    return withCors(
+      new Response("Not Found. Streamable HTTP endpoint is at /mcp", { status: 404 })
+    );
+  },
+};

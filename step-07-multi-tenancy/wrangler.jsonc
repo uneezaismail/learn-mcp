@@ -1,0 +1,38 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-07",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-05",
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-07-auth",
+      "database_id": "7d34bd32-7caf-424c-bbd2-ca03ab159aee"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "TENANT_KV",
+      "id": "1f9bc2ed994c405597aa229413ab8729"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "7127271ff38840b8a35714c03173c570"
+    },
+    {
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      "id": "80dc83204cc3479b9da3bfdd899620ad"
+    }
+  ],
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-07.uneezaismail.workers.dev"
+  },
+  "alias": {
+    "ai": "./src/ai-stub.ts"
+  }
+}
