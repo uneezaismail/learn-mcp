@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local development (never commit .dev.vars)
+BETTER_AUTH_SECRET=replace-with-a-long-random-32-byte-secret
+BETTER_AUTH_URL=http://localhost:8787
+# Owner connection string for migrations (db:migrate / db:seed) and local Hyperdrive dev
+DATABASE_URL=postgresql://neondb_owner:password@ep-example.aws.neon.tech/neondb?sslmode=require
+# Optional Cloudflare Hyperdrive local development connection string (or use CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE)
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://app_connector:password@ep-example.aws.neon.tech/neondb?sslmode=require
