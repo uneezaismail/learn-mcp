@@ -1,0 +1,51 @@
+{
+  "name": "learn-mcp-step-09",
+  "version": "1.0.0",
+  "description": "Generative UI with MCP Apps (React widgets + Better Auth SSO + Neon RLS + pgvector)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build:widgets": "node scripts/build-widgets.mjs",
+    "predeploy": "npm run build:widgets",
+    "deploy": "wrangler deploy",
+    "test": "vitest run && npm run eval:retrieval",
+    "typecheck": "npm run build:widgets && tsc -p widgets/tsconfig.json && wrangler types && tsc",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:seed": "node scripts/seed-org.mjs",
+    "db:verify-rls": "node scripts/verify-rls.mjs",
+    "db:explain": "node scripts/explain-pgvector.mjs",
+    "embed": "node scripts/embed.mjs",
+    "eval:retrieval": "node scripts/eval-retrieval.mjs"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "^1.7.28",
+    "@better-auth/core": "^1.7.28",
+    "@better-auth/mcp": "^1.7.28",
+    "@better-auth/sso": "^1.7.29",
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.1",
+    "better-auth": "^1.7.28",
+    "better-call": "^1.4.6",
+    "kysely": "^0.29.9",
+    "kysely-d1": "^0.4.0",
+    "pg": "^8.16.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.9.2",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.168.0"
+  }
+}
