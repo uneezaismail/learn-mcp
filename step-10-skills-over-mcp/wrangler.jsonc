@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-10",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-05",
+  "observability": {
+    "enabled": true
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-10-auth",
+      "database_id": "df3e90a2-dd56-40f2-939f-b88d16ad739a"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "TENANT_KV",
+      "id": "9a45c02dc3f74393b59ca2404bc23635"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "591d52877cce4d66ae024e7c27175c7e"
+    },
+    {
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      "id": "1a2a41f33cdb42c6af2e872951acb595"
+    }
+  ],
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-10.uneezaismail.workers.dev"
+  },
+  "alias": {
+    "ai": "./src/ai-stub.ts"
+  }
+}
