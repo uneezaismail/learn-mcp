@@ -1,0 +1,102 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-15",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-06",
+  "observability": {
+    "enabled": true
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-15-auth",
+      "database_id": "48672d2a-18d4-40ca-896f-016984471098"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_STATE",
+        "class_name": "UserState"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserState"]
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "TENANT_KV",
+      "id": "86b2dda5888949a88e482306559762b6"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "ORDER_IMPORTS_QUEUE",
+        "queue": "learn-mcp-step-15-order-imports"
+      },
+      {
+        "binding": "EVENTS_QUEUE",
+        "queue": "learn-mcp-step-15-events"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "learn-mcp-step-15-order-imports",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "learn-mcp-step-15-order-imports-dlq"
+      },
+      {
+        "queue": "learn-mcp-step-15-order-imports-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 1
+      },
+      {
+        "queue": "learn-mcp-step-15-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "learn-mcp-step-15-events-dlq"
+      },
+      {
+        "queue": "learn-mcp-step-15-events-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 1
+      }
+    ]
+  },
+  "workflows": [
+    {
+      "name": "learn-mcp-step-15-generate-sales-report",
+      "binding": "SALES_REPORT_WORKFLOW",
+      "class_name": "GenerateSalesReportWorkflow"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "48a92da6aa1147359d5985dbc69b5fbe"
+    },
+    {
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      "id": "6d0c97d59a24429f8e911588f016b3c0"
+    }
+  ],
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-15.uneezaismail56.workers.dev"
+  },
+  "alias": {
+    "ai": "./src/ai-stub.ts"
+  }
+}
