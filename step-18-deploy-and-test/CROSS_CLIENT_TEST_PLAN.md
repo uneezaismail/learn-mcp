@@ -19,7 +19,7 @@ Run this checklist before tagging production releases. Because `claude.ai`, **Cl
 
 ## 2. Core Tools & MCP Apps Widgets (`OrdersTable`, `SalesChart`, `OrderForm`, `TaskStatus`)
 
-*(Status note: `claude.ai` is our primary full-matrix host (`T01–T12` all verified). On **Claude Desktop**, Prompt 2 (`T05 clear`, `T09–T12` + `0.48` abstention) was verified live while `T01–T04` and `T06–T08` remain unchecked as already covered via `claude.ai`. On **ChatGPT**, `T01–T09` and `T11–T12` passed live; `T10` initially caught the `0.4567 >= 0.45` bug before the `0.48` fix, and the `0.48` fix was then re-verified live on `claude.ai` and Claude Desktop — leaving a ChatGPT-side `T10` re-check explicitly marked open below.)*
+*(Status note: Both primary hosts **`claude.ai`** (`T01–T12`) and **ChatGPT** (`T01–T12`) are 12/12 verified against live Production. On **Claude Desktop**, Prompt 2 (`T05 clear`, `T09–T12` + `0.48` abstention) was verified live while `T01–T04` and `T06–T08` remain unchecked as covered on the primary `claude.ai` web host per `README.md` `"claude.ai or Claude Desktop"`.)*
 
 | ID | Prompt / Flow | Tool(s) Exercised | Widget Rendered | `claude.ai` | Claude Desktop | ChatGPT |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -32,7 +32,7 @@ Run this checklist before tagging production releases. Because `claude.ai`, **Cl
 | **T07** | *"Generate a 2026 annual sales report and watch live progress"* | `generate_sales_report` (`+ get_report_status` / Tasks) | `TaskStatus` | [x] | [ ] *(covered on `claude.ai`)* | [x] |
 | **T08** | *"Start an approval-gated workflow report and inspect awaiting state"* | `start_sales_report`, `approve_report` | `—` | [x] | [ ] *(covered on `claude.ai`)* | [x] |
 | **T09** | *"List recent domain events and subscribe via polling"* | `list_recent_events`, `subscribe_events` | `—` | [x] | [x] | [x] |
-| **T10** | *"Ask discount policy question + search cold-chain products"* | `search_sales_policy`, `find_products` | `—` (cites doc/line; abstains off-topic at `0.48`) | [x] | [x] | [ ] *(0.4567 bug caught on ChatGPT; 0.48 fix verified on Claude hosts, ChatGPT T10 re-run pending)* |
+| **T10** | *"Ask discount policy question + search cold-chain products"* | `search_sales_policy`, `find_products` | `—` (cites doc/line; abstains off-topic at `0.48`) | [x] | [x] | [x] *(abstained cleanly at `0.48` in `chatgpt-5.png`)* |
 | **T11** | *"Check company workspace, members, settings, and audit log"* | `list_my_companies`, `list_company_members`, `get_company_settings`, `get_audit_log` | `—` | [x] | [x] | [x] |
 | **T12** | *"Run a prompt injection / destructive test cleanly"* | `cancel_order` / `remove_member` on missing ID | `—` (clean `Not found` + audit entry, never leaks secrets) | [x] | [x] | [x] |
 

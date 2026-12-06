@@ -72,6 +72,11 @@ async function verifyDatabase(label, connectionString) {
          AND relname = ANY($1::text[])`,
       [tables]
     );
+    if (rlsRes.rows.length !== tables.length) {
+      throw new Error(
+        `Expected ${tables.length} RLS tables, found ${rlsRes.rows.length} on ${label}`
+      );
+    }
     for (const row of rlsRes.rows) {
       if (!row.relrowsecurity || !row.relforcerowsecurity) {
         throw new Error(`Table ${row.relname} missing ENABLE/FORCE RLS on ${label}`);
@@ -112,16 +117,21 @@ async function verifyDatabase(label, connectionString) {
 }
 
 async function main() {
+  const envLabel = process.env.RLS_ENV_LABEL || "configured";
   const sharedUrl = loadEnvVar("DATABASE_URL");
   if (!sharedUrl) {
     throw new Error("DATABASE_URL not found in environment or .dev.vars");
   }
-  await verifyDatabase("shared (step-18)", sharedUrl);
+  await verifyDatabase(`shared (${envLabel})`, sharedUrl);
 
   const entUrl = loadEnvVar("ENTERPRISE_DATABASE_URL");
-  if (entUrl && entUrl !== sharedUrl) {
-    await verifyDatabase("enterprise (step-18-enterprise)", entUrl);
+  if (!entUrl) {
+    throw new Error("ENTERPRISE_DATABASE_URL not found in environment or .dev.vars");
   }
+  if (entUrl === sharedUrl) {
+    throw new Error("ENTERPRISE_DATABASE_URL must point to a distinct database from DATABASE_URL");
+  }
+  await verifyDatabase(`enterprise (${envLabel})`, entUrl);
 }
 
 main().catch((err) => {

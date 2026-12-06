@@ -122,10 +122,10 @@ describe("Step 18 Security Hardening Proof Suite (Threat Model in SECURITY.md)",
 
     // Secrets & Neon credentials are redacted cleanly
     const scrubbed = redactSecrets(
-      "Error connecting postgresql://neondb_owner:npg_SecretPass99@ep-host.neon.tech/neondb with Bearer abc.def.ghi and my-top-secret-key-1234",
+      "Error connecting postgresql://neondb_owner:example_test_fixture_redacted_000@ep-host.example.invalid/neondb with Bearer abc.def.ghi and my-top-secret-key-1234",
       ["my-top-secret-key-1234"]
     );
-    expect(scrubbed).not.toContain("npg_SecretPass99");
+    expect(scrubbed).not.toContain("example_test_fixture_redacted_000");
     expect(scrubbed).not.toContain("abc.def.ghi");
     expect(scrubbed).not.toContain("my-top-secret-key-1234");
     expect(scrubbed).toContain("[REDACTED]");

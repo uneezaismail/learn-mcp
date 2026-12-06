@@ -35,8 +35,8 @@ jobs:
 
       - name: Generate immutable build manifest for artifact promotion
         run: |
-          find src/generated -type f | LC_ALL=C sort | xargs sha256sum > .ci-artifact.sha256
-          cat .ci-artifact.sha256
+          find src/generated -type f | LC_ALL=C sort | xargs sha256sum > ci-artifact.sha256
+          cat ci-artifact.sha256
 
       - name: Upload built skills & widget artifact once for staging/production promotion
         uses: actions/upload-artifact@v4
@@ -44,7 +44,7 @@ jobs:
           name: step-18-generated-bundle-${{ github.sha }}
           path: |
             step-18-deploy-and-test/src/generated
-            step-18-deploy-and-test/.ci-artifact.sha256
+            step-18-deploy-and-test/ci-artifact.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -78,8 +78,8 @@ jobs:
 
       - name: Verify artifact integrity against verify job checksums
         run: |
-          sha256sum -c .ci-artifact.sha256
-          rm -f .ci-artifact.sha256
+          sha256sum -c ci-artifact.sha256
+          rm -f ci-artifact.sha256
 
       - name: Deploy staging Worker (using promoted verify artifact)
         env:
@@ -94,25 +94,26 @@ jobs:
           echo "Unauth /mcp HTTP status: $status"
           test "$status" = "401"
 
-      - name: Verify staging Neon RLS (16 tables as app_connector)
+      - name: Verify staging Neon RLS (16 tables as app_connector on shared + enterprise)
         env:
           DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
           ENTERPRISE_DATABASE_URL: ${{ secrets.STAGING_ENTERPRISE_DATABASE_URL }}
+          RLS_ENV_LABEL: "step-18-staging"
         run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "::error::STAGING_DATABASE_URL secret is required in GitHub staging environment so CI verifies live 16-table Neon RLS before production approval."
+          if [ -z "$DATABASE_URL" ] || [ -z "$ENTERPRISE_DATABASE_URL" ]; then
+            echo "::error::Both STAGING_DATABASE_URL and STAGING_ENTERPRISE_DATABASE_URL secrets are required in GitHub staging environment so CI verifies live 16-table Neon RLS on shared + enterprise before production approval."
             exit 1
           fi
           npm run db:verify-rls
 
-      - name: Run eval gate against staging (fail closed without live key or explicit approved Zero-Cost evidence)
+      - name: Run eval gate against staging (fail closed without live key or explicit GitHub staging approval variable)
         env:
           EVAL_MCP_URL: https://learn-mcp-step-18-staging.uneezaismailmcp.workers.dev/mcp
           EVAL_MCP_TOKEN: ${{ secrets.EVAL_MCP_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MIN_EVAL_PASS_RATE: "0.95"
           REQUIRE_LIVE_ANTHROPIC_EVALS: ${{ vars.REQUIRE_LIVE_ANTHROPIC_EVALS || 'false' }}
-          ZERO_COST_MANUAL_EVAL_APPROVED: "true"
+          ZERO_COST_MANUAL_EVAL_APPROVED: ${{ vars.ZERO_COST_MANUAL_EVAL_APPROVED || 'false' }}
         run: |
           if [ -n "$ANTHROPIC_API_KEY" ]; then
             npm run evals
@@ -156,8 +157,8 @@ jobs:
 
       - name: Verify artifact integrity before production deploy
         run: |
-          sha256sum -c .ci-artifact.sha256
-          rm -f .ci-artifact.sha256
+          sha256sum -c ci-artifact.sha256
+          rm -f ci-artifact.sha256
 
       - name: Deploy production Worker (after Required Reviewer approval)
         env:
