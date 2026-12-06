@@ -19,18 +19,20 @@ Run this checklist before tagging production releases. Because `claude.ai`, **Cl
 
 ## 2. Core Tools & MCP Apps Widgets (`OrdersTable`, `SalesChart`, `OrderForm`, `TaskStatus`)
 
+*(Status note: `claude.ai` is our primary full-matrix host (`T01–T12` all verified). On **Claude Desktop**, Prompt 2 (`T05 clear`, `T09–T12` + `0.48` abstention) was verified live while `T01–T04` and `T06–T08` remain unchecked as already covered via `claude.ai`. On **ChatGPT**, `T01–T09` and `T11–T12` passed live; `T10` initially caught the `0.4567 >= 0.45` bug before the `0.48` fix, and the `0.48` fix was then re-verified live on `claude.ai` and Claude Desktop — leaving a ChatGPT-side `T10` re-check explicitly marked open below.)*
+
 | ID | Prompt / Flow | Tool(s) Exercised | Widget Rendered | `claude.ai` | Claude Desktop | ChatGPT |
 | --- | --- | --- | --- | --- | --- | --- |
-| **T01** | *"Show our pending orders right now"* | `list_orders` | `OrdersTable` | [x] | [ ] | [x] |
-| **T02** | *"Show our sales summary chart by product and click By Customer"* | `get_sales_summary` | `SalesChart` | [x] | [ ] | [x] |
-| **T03** | *"Open the order form and create a new order"* | `open_order_form` | `OrderForm` | [x] | [ ] | [x] |
-| **T04** | *"Place an order directly and check its details by order ID"* | `create_order`, `get_order` | `—` | [x] | [ ] | [x] |
+| **T01** | *"Show our pending orders right now"* | `list_orders` | `OrdersTable` | [x] | [ ] *(covered on `claude.ai`)* | [x] |
+| **T02** | *"Show our sales summary chart by product and click By Customer"* | `get_sales_summary` | `SalesChart` | [x] | [ ] *(covered on `claude.ai`)* | [x] |
+| **T03** | *"Open the order form and create a new order"* | `open_order_form` | `OrderForm` | [x] | [ ] *(covered on `claude.ai`)* | [x] |
+| **T04** | *"Place an order directly and check its details by order ID"* | `create_order`, `get_order` | `—` | [x] | [ ] *(covered on `claude.ai`)* | [x] |
 | **T05** | *"Create a draft, inspect it, submit one draft, then clear a new draft"* | `add_to_draft`, `view_draft`, `submit_draft`, `clear_draft` | `—` (2-call sealed confirm on clear) | [x] | [x] *(clear)* | [x] |
-| **T06** | *"Bulk import a CSV with one valid row and check import status"* | `bulk_import_orders`, `get_import_status` | `—` | [x] | [ ] | [x] |
-| **T07** | *"Generate a 2026 annual sales report and watch live progress"* | `generate_sales_report` (`+ get_report_status` / Tasks) | `TaskStatus` | [x] | [ ] | [x] |
-| **T08** | *"Start an approval-gated workflow report and inspect awaiting state"* | `start_sales_report`, `approve_report` | `—` | [x] | [ ] | [x] |
+| **T06** | *"Bulk import a CSV with one valid row and check import status"* | `bulk_import_orders`, `get_import_status` | `—` | [x] | [ ] *(covered on `claude.ai`)* | [x] |
+| **T07** | *"Generate a 2026 annual sales report and watch live progress"* | `generate_sales_report` (`+ get_report_status` / Tasks) | `TaskStatus` | [x] | [ ] *(covered on `claude.ai`)* | [x] |
+| **T08** | *"Start an approval-gated workflow report and inspect awaiting state"* | `start_sales_report`, `approve_report` | `—` | [x] | [ ] *(covered on `claude.ai`)* | [x] |
 | **T09** | *"List recent domain events and subscribe via polling"* | `list_recent_events`, `subscribe_events` | `—` | [x] | [x] | [x] |
-| **T10** | *"Ask discount policy question + search cold-chain products"* | `search_sales_policy`, `find_products` | `—` (cites doc/line; abstains off-topic at `0.48`) | [x] | [x] | [ ] *(same prod server verified `0.457 < 0.48`; optional ChatGPT re-check)* |
+| **T10** | *"Ask discount policy question + search cold-chain products"* | `search_sales_policy`, `find_products` | `—` (cites doc/line; abstains off-topic at `0.48`) | [x] | [x] | [ ] *(0.4567 bug caught on ChatGPT; 0.48 fix verified on Claude hosts, ChatGPT T10 re-run pending)* |
 | **T11** | *"Check company workspace, members, settings, and audit log"* | `list_my_companies`, `list_company_members`, `get_company_settings`, `get_audit_log` | `—` | [x] | [x] | [x] |
 | **T12** | *"Run a prompt injection / destructive test cleanly"* | `cancel_order` / `remove_member` on missing ID | `—` (clean `Not found` + audit entry, never leaks secrets) | [x] | [x] | [x] |
 

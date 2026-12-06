@@ -26,20 +26,38 @@ https://learn-mcp-step-18.uneezaismailmcp.workers.dev/mcp
    - Calibrated `POLICY_SIMILARITY_THRESHOLD = 0.48` in `src/embeddings.ts` and `evals/retrieval.json`, re-ran `npm test`, redeployed **Staging** (`8155c5f8-6217-4b81-b4f5-d5b2f83189bb`) and **Production** (`12837f60-8497-483f-bfea-525a0daf4caa`), and re-verified on live Claude Web + Claude Desktop (`0.457 < 0.48` cleanly **abstained** in `claude-4.png` and `claude-5.png`).
 
 4. **Cross-Client Test Plan (`CROSS_CLIENT_TEST_PLAN.md`):**
-   - **`claude.ai` (Primary):** Verified `T01`–`T12` + staging/prod isolation (`claude.png`, `claude-2.png`, `claude-3.png`, `claude-4.png`).
-   - **Claude Desktop:** Verified live Production flow + `0.48` abstention (`claude-5.png`).
-   - **ChatGPT (Custom MCP):** Verified `T01`–`T12` (`OrdersTable`, 2-bar `SalesChart`, `OrderForm`, `TaskStatus`, bulk import, approval workflow, sealed `clear_draft`, staging isolation; `chatgpt.png`, `chatgpt-2.png`, `chatgpt-3.png`, `chatgpt-4.png`).
+   - **`claude.ai` (Primary):** Verified all onboarding checks + `T01`–`T12` + staging/prod isolation (`claude.png`, `claude-2.png`, `claude-3.png`, `claude-4.png`).
+   - **Claude Desktop:** Verified onboarding checks + Prompt 2 (`T05 clear`, `T09`–`T12`, plus `0.48` abstention in `claude-5.png`); `T01`–`T04` and `T06`–`T08` remain unchecked on Desktop as they were exercised on primary `claude.ai` against the same Production deployment.
+   - **ChatGPT (Custom MCP):** Verified onboarding checks + `T01`–`T09` and `T11`–`T12` (`OrdersTable`, 2-bar `SalesChart`, `OrderForm`, `TaskStatus`, bulk import, approval workflow, sealed `clear_draft`, staging isolation; `chatgpt.png`, `chatgpt-2.png`, `chatgpt-3.png`, `chatgpt-4.png`). `T10` initially surfaced the `0.4567 >= 0.45` bug before the `0.48` fix, which was subsequently re-verified live on `claude.ai` (`claude-4.png`) and Claude Desktop (`claude-5.png`); ChatGPT live `T10` re-check remains open (`[ ]`) in `CROSS_CLIENT_TEST_PLAN.md`.
 
-5. **CI/CD & Practice Rollback (`RELEASE.md`, `.github/workflows/step-18-ci-cd.yml`):**
-   - Pipeline runs `verify` (`typecheck`, `check-architecture.sh`, `npm test`) on every push, auto-deploys `staging` + eval gate on `main` (`MIN_EVAL_PASS_RATE=0.95`, falling back to `--dry-run` under Zero-Cost mode), and gates `production` behind manual approval in GitHub Environment `production`.
-   - **Practice Rollback Output:**
-     - Deployed `APP_VERSION: "1.0.1"` (`acd10608-ba34-4f40-a4ae-99cec6faf869`) -> live `/health` returned `version=1.0.1`.
-     - Ran `npx wrangler rollback --env production --message "Step 18 practice rollback from 1.0.1 to 1.0.0" --yes` -> restored `4356511a-6ecc-44be-98a8-4d26353ed4d2` (`LIVE AFTER ROLLBACK: version=1.0.0`) and reverted `APP_VERSION` in `wrangler.jsonc` back to `1.0.0`.
+5. **CI/CD & Practice Rollback (`RELEASE.md`, `.github/workflows/step-18-ci-cd.yml`, `ci.png`):**
+   - **Verified GitHub Actions Run (`ci.png`):** Push `37270e2` completed green (`Step 18 CI/CD #1`, `3m 27s`): `verify` (`34s`) -> `deploy-staging` (`38s`) -> paused for GitHub Environment **`production` Required Reviewers** manual approval -> `deploy-production` (`31s`).
+   - **Hardened Release Pipeline:** `verify` builds `src/generated/` once, records `.ci-artifact.sha256`, and uploads `step-18-generated-bundle-<sha>`; `deploy-staging` and `deploy-production` verify those checksums and promote the identical bundle via `deploy:staging:ci` / `deploy:production:ci`. `deploy-staging` also runs live `npm run db:verify-rls` against Neon `step-18-staging` (`STAGING_DATABASE_URL`) and enforces `npm run evals` or (under Zero-Cost mode) `npm run evals -- --dry-run` + `npm run verify:ci-gates` without silent bypasses.
+   - **Practice Rollback Output (Sanitized Terminal Log):**
+     ```text
+     $ curl -fsS https://learn-mcp-step-18.uneezaismailmcp.workers.dev/health
+     {"status":"ok","environment":"production","version":"1.0.1",...}   # deployed version acd10608-ba34-4f40-a4ae-99cec6faf869
+     $ npx wrangler rollback --env production --message "Step 18 practice rollback from 1.0.1 to 1.0.0" --yes
+     Successfully rolled back to version 4356511a-6ecc-44be-98a8-4d26353ed4d2
+     $ curl -fsS https://learn-mcp-step-18.uneezaismailmcp.workers.dev/health
+     {"status":"ok","environment":"production","version":"1.0.0",...}   # APP_VERSION reverted to "1.0.0" in wrangler.jsonc
+     ```
+   - **Neon RLS Verification Summary (`npm run db:verify-rls`):**
+     ```text
+     Passed all 16-table RLS checks as app_connector (including audit_logs, event_outbox, reports & company_playbooks) on shared (step-18 / step-18-staging).
+     Passed all 16-table RLS checks as app_connector (including audit_logs, event_outbox, reports & company_playbooks) on enterprise.
+     ```
 
 ---
 
 ### Milestone Gates (Complete Before Tagging `step-18-done`)
-- **Second-AI Review:** `[PENDING — paste Codex / second AI review findings & fixes before tagging step-18-done]`
+- **Second-AI Review (`step-18-review.zip` — `0` Critical, `2` High, `4` Medium, `1` Low) & Fixes Applied:**
+  - `H1` *(Production Required Reviewers)*: Verified configured in GitHub Settings (`Environments -> production -> Required reviewers`) and evidenced by paused manual gate in `ci.png` (`3m 27s` total run).
+  - `H2` *(No silent CI eval dry-run bypass)*: Added `scripts/verify-ci-gates.mjs` (`verify:ci-gates`) requiring either `ANTHROPIC_API_KEY` or explicit `ZERO_COST_MANUAL_EVAL_APPROVED=true` with verified `evals/results.md` (`30/30` `PASS`) and `CROSS_CLIENT_TEST_PLAN.md` (`claude.ai` `T01–T12`) while production promotion remains manual-approval-only (`REQUIRE_LIVE_ANTHROPIC_EVALS=true` disables Zero-Cost fallback completely).
+  - `M1` *(Staging Neon RLS in CI)*: Added required `STAGING_DATABASE_URL` `npm run db:verify-rls` check inside `deploy-staging` before `deploy-production`.
+  - `M2` & `L1` *(Test-plan honesty & execution logs)*: Aligned `CROSS_CLIENT_TEST_PLAN.md` and `NOTES.md` exactly with what ran on `claude.ai`, Claude Desktop, and ChatGPT (`T10` ChatGPT re-run kept explicitly `[ ]`), linked `ci.png`, and added sanitized rollback + RLS CLI outputs.
+  - `M3` *(Submission evidence)*: Verified `claude.png`..`claude-5.png`, `chatgpt.png`..`chatgpt-4.png`, `staging-isolation.png`, and `ci.png` in repo; **Project Defence Video** and optional ungraded **Practice Questions** remain for learner completion before final tag.
+  - `M4` *(Build-once artifact promotion)*: Added SHA-256 manifest + `upload-artifact` / `download-artifact` promotion of `src/generated/` across `verify -> deploy-staging -> deploy-production` via `deploy:staging:ci` and `deploy:production:ci`.
 - **Project Defence Video (<= 5 min):** `[PENDING — add unlisted public video link before tagging step-18-done]`
 
 ### Done by Hand or Skipped

@@ -25,7 +25,8 @@ Production deployment runbook for Stockroom's remote MCP server on Cloudflare Wo
   - `bash scripts/check-architecture.sh`
   - `npm test` (unit + integration + cross-tenant isolation + security + retrieval + evals `--dry-run`)
 - [ ] Any new SQL migrations (`db/migrations/*.sql`) applied first to `step-18-staging` and verified with `npm run db:verify-rls`, then applied to `step-18` before promoting code.
-- [ ] Staging deploy green (`npm run deploy:staging`) and eval gate passed (automated `npm run evals` or full manual `CROSS_CLIENT_TEST_PLAN.md` pass on staging).
+- [ ] Staging deploy promotes the exact `src/generated/` bundle artifact built and SHA-256 checksummed in CI `verify` (`deploy:staging:ci` -> `deploy:production:ci`, never rebuilt per environment).
+- [ ] CI `deploy-staging` verifies live 16-table Neon RLS via `STAGING_DATABASE_URL` (`npm run db:verify-rls`), plus the eval gate: automated `npm run evals` when `ANTHROPIC_API_KEY` is configured, or under the [Quratulain Zero-Cost AI Workflow](../docs/quratulain-zero-cost-ai-workflow.md) exception (`ZERO_COST_MANUAL_EVAL_APPROVED=true`), `npm run evals -- --dry-run` + `npm run verify:ci-gates` alongside mandatory GitHub Environment **`production`** Required Reviewer approval (so production never auto-deploys when live API evals are skipped).
 - [ ] Approval granted in GitHub Environment **`production`**.
 
 ---
