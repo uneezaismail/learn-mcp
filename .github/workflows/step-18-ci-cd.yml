@@ -1,0 +1,118 @@
+name: Step 18 CI/CD (Tests, Staging Gate & Production Approval)
+
+on:
+  push:
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci-cd.yml"
+  pull_request:
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci-cd.yml"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    env:
+      USE_TEST_EMBEDDER: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: bash scripts/check-architecture.sh
+      - run: npm test
+
+  deploy-staging:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://learn-mcp-step-18-staging.uneezaismailmcp.workers.dev/mcp
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - run: npm ci
+
+      - name: Deploy staging Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy:staging
+
+      - name: Verify staging /health and OAuth 401 gate on /mcp
+        run: |
+          curl -fsS https://learn-mcp-step-18-staging.uneezaismailmcp.workers.dev/health
+          status=$(curl -s -o /dev/null -w "%{http_code}" -X POST https://learn-mcp-step-18-staging.uneezaismailmcp.workers.dev/mcp)
+          echo "Unauth /mcp HTTP status: $status"
+          test "$status" = "401"
+
+      - name: Run Step 17 eval gate against staging
+        env:
+          EVAL_MCP_URL: https://learn-mcp-step-18-staging.uneezaismailmcp.workers.dev/mcp
+          EVAL_MCP_TOKEN: ${{ secrets.EVAL_MCP_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MIN_EVAL_PASS_RATE: "0.95"
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            npm run evals
+          else
+            echo "Zero-Cost mode: ANTHROPIC_API_KEY not configured; running schema/tool static validation and blocking release if schema mismatch exists."
+            npm run evals -- --dry-run
+          fi
+
+  deploy-production:
+    needs: deploy-staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://learn-mcp-step-18.uneezaismailmcp.workers.dev/mcp
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - run: npm ci
+
+      - name: Deploy production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy:production
+
+      - name: Verify production /health and OAuth 401 gate on /mcp
+        run: |
+          curl -fsS https://learn-mcp-step-18.uneezaismailmcp.workers.dev/health
+          status=$(curl -s -o /dev/null -w "%{http_code}" -X POST https://learn-mcp-step-18.uneezaismailmcp.workers.dev/mcp)
+          echo "Unauth /mcp HTTP status: $status"
+          test "$status" = "401"

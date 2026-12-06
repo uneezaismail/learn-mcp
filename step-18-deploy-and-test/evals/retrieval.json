@@ -1,0 +1,94 @@
+{
+  "threshold": 0.48,
+  "questions": [
+    {
+      "id": "std-q1",
+      "company": "standard",
+      "query": "Can I give a 15% discount to a new customer on their first order?",
+      "expected": { "documentId": "discount_policy.md", "lineNo": 1 }
+    },
+    {
+      "id": "std-q2",
+      "company": "standard",
+      "query": "Do we offer a volume rebate when a customer orders more than 50 units?",
+      "expected": { "documentId": "discount_policy.md", "lineNo": 2 }
+    },
+    {
+      "id": "std-q3",
+      "company": "standard",
+      "query": "How long do customers have to send back unopened dry goods?",
+      "expected": { "documentId": "returns_policy.md", "lineNo": 1 }
+    },
+    {
+      "id": "std-q4",
+      "company": "standard",
+      "query": "What is our returns rule for opened items?",
+      "expected": { "documentId": "returns_policy.md", "lineNo": 2 }
+    },
+    {
+      "id": "std-q5",
+      "company": "standard",
+      "query": "Can distributors pay later on credit terms?",
+      "expected": { "documentId": "credit_terms.md", "lineNo": 1 }
+    },
+    {
+      "id": "std-q6-abstain",
+      "company": "standard",
+      "query": "What is our employee parental leave and vacation policy?",
+      "expected": { "abstain": true }
+    },
+    {
+      "id": "strict-q1",
+      "company": "strict",
+      "query": "Can I give a 15% discount to a new customer?",
+      "expected": { "documentId": "discount_policy.md", "lineNo": 1 }
+    },
+    {
+      "id": "strict-q2",
+      "company": "strict",
+      "query": "Is there a bulk rebate for large orders?",
+      "expected": { "documentId": "discount_policy.md", "lineNo": 2 }
+    },
+    {
+      "id": "strict-q3",
+      "company": "strict",
+      "query": "What is the refund window for unopened packages?",
+      "expected": { "documentId": "returns_policy.md", "lineNo": 1 }
+    },
+    {
+      "id": "strict-q4",
+      "company": "strict",
+      "query": "Can someone return an opened package?",
+      "expected": { "documentId": "returns_policy.md", "lineNo": 2 }
+    },
+    {
+      "id": "strict-q5",
+      "company": "strict",
+      "query": "Do new accounts get net credit terms or cash on delivery?",
+      "expected": { "documentId": "credit_terms.md", "lineNo": 1 }
+    },
+    {
+      "id": "strict-q6-abstain",
+      "company": "strict",
+      "query": "How do we calibrate office coffee machines?",
+      "expected": { "abstain": true }
+    }
+  ],
+  "productQuestions": [
+    {
+      "id": "prod-q1",
+      "query": "do we sell anything for keeping vaccines cold?",
+      "expectedProductId": "prod_coldbox"
+    },
+    {
+      "id": "prod-q2",
+      "query": "prod_rice",
+      "expectedProductId": "prod_rice"
+    },
+    {
+      "id": "prod-q3",
+      "query": "prod_coldbox",
+      "expectedProductId": "prod_coldbox"
+    }
+  ]
+}
