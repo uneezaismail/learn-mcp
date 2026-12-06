@@ -31,7 +31,7 @@ https://learn-mcp-step-18.uneezaismailmcp.workers.dev/mcp
    - **ChatGPT (Custom MCP):** Verified all onboarding checks + `T01`–`T12` (`OrdersTable`, 2-bar `SalesChart`, `OrderForm`, `TaskStatus`, bulk import, approval workflow, sealed `clear_draft`, staging isolation, and live `0.48` abstention; `chatgpt.png`, `chatgpt-2.png`, `chatgpt-3.png`, `chatgpt-4.png`, `chatgpt-5.png`).
 
 5. **CI/CD & Practice Rollback (`RELEASE.md`, `.github/workflows/step-18-ci-cd.yml`, `ci.png`):**
-   - **Verified GitHub Actions Run (`ci.png`):** Push `37270e2` completed green (`Step 18 CI/CD #1`, `3m 27s`): `verify` (`34s`) -> `deploy-staging` (`38s`) -> paused for GitHub Environment **`production` Required Reviewers** manual approval -> `deploy-production` (`31s`).
+   - **Verified GitHub Actions Run (`ci.png`):** Run `#3` (`7edbe76` on `main`) completed green (`1m 45s`, `Artifacts: 1`): `verify` (`28s`) -> `deploy-staging` (`40s`, live dual-DB 16-table RLS + `verify:ci-gates` via `vars.ZERO_COST_MANUAL_EVAL_APPROVED`) -> paused for GitHub Environment **`production` Required Reviewers** manual approval -> `deploy-production` (`34s`).
    - **Hardened Release Pipeline:** `verify` builds `src/generated/` once, records `ci-artifact.sha256`, and uploads `step-18-generated-bundle-<sha>`; `deploy-staging` and `deploy-production` verify those checksums and promote the identical bundle via `deploy:staging:ci` / `deploy:production:ci`. `deploy-staging` also runs live `npm run db:verify-rls` against Neon `step-18-staging` (`STAGING_DATABASE_URL`) and enforces `npm run evals` or (under Zero-Cost mode) `npm run evals -- --dry-run` + `npm run verify:ci-gates` without silent bypasses.
    - **Practice Rollback Output (Sanitized Terminal Log):**
      ```text
@@ -52,7 +52,7 @@ https://learn-mcp-step-18.uneezaismailmcp.workers.dev/mcp
 
 ### Milestone Gates (Complete Before Tagging `step-18-done`)
 - **Second-AI Review (`step-18-review.zip` + second-pass fixes):**
-  - `H1` *(Production Required Reviewers)*: Configured in GitHub Settings (`Environments -> production -> Required reviewers`) and evidenced by paused manual gate in `ci.png` (`3m 27s` total run).
+  - `H1` *(Production Required Reviewers)*: Configured in GitHub Settings (`Environments -> production -> Required reviewers`) and verified across manual approval runs (`ci.png`, Run `#3`, `7edbe76`, `Artifacts: 1`).
   - `H2` *(No silent or hardcoded CI eval bypass)*: Added `scripts/verify-ci-gates.mjs` (`verify:ci-gates`) requiring either `ANTHROPIC_API_KEY` or externally configured GitHub `staging` Environment variable `ZERO_COST_MANUAL_EVAL_APPROVED=true` (defaulting to `'false'` in YAML), validating committed `evals/results.md` (`30/30` `PASS`) and `CROSS_CLIENT_TEST_PLAN.md` (`claude.ai` `T01–T12`) while production promotion remains manual-approval-only (`REQUIRE_LIVE_ANTHROPIC_EVALS=true` disables Zero-Cost fallback).
   - `M1` *(Staging Neon RLS in CI)*: `deploy-staging` requires both `STAGING_DATABASE_URL` and `STAGING_ENTERPRISE_DATABASE_URL` and `scripts/verify-rls.mjs` strictly asserts `rlsRes.rows.length === 16` tables on both distinct databases.
   - `M2` & `L1` *(Test-plan honesty & execution logs)*: Aligned `CROSS_CLIENT_TEST_PLAN.md` and `NOTES.md` exactly with verified runs (`claude.ai` `T01–T12`, ChatGPT `T01–T12` including `chatgpt-5.png`, Desktop `T05 clear`, `T09–T12` with `T01–T04, T06–T08` explicitly marked open), linked `ci.png`, and added sanitized rollback + RLS CLI outputs.
