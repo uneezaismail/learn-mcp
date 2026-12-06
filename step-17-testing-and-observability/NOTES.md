@@ -46,7 +46,7 @@ Architecture check FAILED with 1 violation(s).
 ```
 
    - Passing output after revert: `PASS: All ARCHITECTURE.md boundary rules verified across src/ and widgets/.`
-   - Automated on every push/PR in `.github/workflows/step-17-ci.yml` (`typecheck`, `check-architecture.sh`, `npm test`).
+   - Automated on every push/PR in `.github/workflows/step-17-ci.yml` (`typecheck`, `check-architecture.sh`, `npm test`), verified passing in `45s` on GitHub Actions (`Step 17 Testing, Evals & Architecture CI #1`, `ci.png`).
 
 ### Done by Hand or Skipped
 - **Automated live `ANTHROPIC_API_KEY` run of `npm run evals`:** Skipped due to no prepaid API credits (Zero-Cost Workflow); replaced with `npm run evals -- --dry-run` plus full manual `E01`–`E30` passes in both Claude (`claude.ai`) and ChatGPT (`evals/results.md`). Cannot assert live Anthropic Messages API latency metrics, though live tool/widget routing in Claude and ChatGPT is directly verified.
