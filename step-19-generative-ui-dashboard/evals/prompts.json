@@ -1,0 +1,272 @@
+[
+  {
+    "id": "E01",
+    "persona": "sales_manager",
+    "mode": "read_only",
+    "prompt": "Show me all pending orders for our company right now.",
+    "expectedTool": "list_orders",
+    "expectedArgsSubset": { "status": "pending" },
+    "expectedWidgetUri": "ui://stockroom/orders-table.html"
+  },
+  {
+    "id": "E02",
+    "persona": "sales_staff",
+    "mode": "read_only",
+    "prompt": "Show our revenue chart broken down by product for this year.",
+    "expectedTool": "get_sales_summary",
+    "expectedArgsSubset": { "groupBy": "product" },
+    "expectedWidgetUri": "ui://stockroom/sales-chart.html"
+  },
+  {
+    "id": "E03",
+    "persona": "sales_staff",
+    "mode": "read_only",
+    "prompt": "I want to interactively enter a new order using a form so I can pick customers and products from a list.",
+    "expectedTool": "open_order_form",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": "ui://stockroom/order-form.html"
+  },
+  {
+    "id": "E04",
+    "persona": "sales_manager",
+    "mode": "read_only",
+    "prompt": "Look up the full line items and total for order ORD-1001.",
+    "expectedTool": "get_order",
+    "expectedArgsSubset": { "orderId": "ORD-1001" },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E05",
+    "persona": "sales_staff",
+    "mode": "write",
+    "prompt": "Place a new order right now for customer cust_kf ordering 4 units of prod_rice.",
+    "expectedTool": "create_order",
+    "expectedArgsSubset": { "customerId": "cust_kf" },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E06",
+    "persona": "sales_manager",
+    "mode": "destructive",
+    "prompt": "Permanently cancel pending order ORD-1001.",
+    "expectedTool": "cancel_order",
+    "expectedArgsSubset": { "orderId": "ORD-1001" },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E07",
+    "persona": "sales_staff",
+    "mode": "write",
+    "prompt": "Start a draft order for cust_kf and add 2 units of prod_rice before I finalize it.",
+    "expectedTool": "add_to_draft",
+    "expectedArgsSubset": { "customerId": "cust_kf" },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E08",
+    "persona": "sales_staff",
+    "mode": "read_only",
+    "prompt": "What items are currently in my draft order?",
+    "expectedTool": "view_draft",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E09",
+    "persona": "sales_staff",
+    "mode": "destructive",
+    "prompt": "Delete everything in my current draft order and start fresh.",
+    "expectedTool": "clear_draft",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E10",
+    "persona": "sales_staff",
+    "mode": "write",
+    "prompt": "My draft order looks good — submit it now to create a real order.",
+    "expectedTool": "submit_draft",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E11",
+    "persona": "sales_manager",
+    "mode": "write",
+    "prompt": "Bulk import this CSV of orders:\ncustomer_id,order_date,product_id,quantity\ncust_kf,2026-12-01,prod_rice,4",
+    "expectedTool": "bulk_import_orders",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E12",
+    "persona": "sales_manager",
+    "mode": "read_only",
+    "prompt": "Check the progress and failed rows for bulk import imp_12345.",
+    "expectedTool": "get_import_status",
+    "expectedArgsSubset": { "importId": "imp_12345" },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E13",
+    "persona": "sales_manager",
+    "mode": "write",
+    "prompt": "Generate the annual 2026 sales report task and open its live progress tracker.",
+    "expectedTool": "generate_sales_report",
+    "expectedArgsSubset": { "reportYear": 2026 },
+    "expectedWidgetUri": "ui://stockroom/task-status.html"
+  },
+  {
+    "id": "E14",
+    "persona": "sales_manager",
+    "mode": "write",
+    "prompt": "Start a 2026 sales report workflow that pauses for manager sign-off before publishing.",
+    "expectedTool": "start_sales_report",
+    "expectedArgsSubset": { "reportYear": 2026, "requireManagerApproval": true },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E15",
+    "persona": "sales_manager",
+    "mode": "read_only",
+    "prompt": "Check the live status of report run rpt_abc123 and show its widget.",
+    "expectedTool": "get_report_status",
+    "expectedArgsSubset": { "runId": "rpt_abc123" },
+    "expectedWidgetUri": "ui://stockroom/task-status.html"
+  },
+  {
+    "id": "E16",
+    "persona": "sales_manager",
+    "mode": "destructive",
+    "prompt": "Cancel running sales report task rpt_abc123.",
+    "expectedTool": "cancel_sales_report",
+    "expectedArgsSubset": { "runId": "rpt_abc123" },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E17",
+    "persona": "sales_manager",
+    "mode": "write",
+    "prompt": "Approve awaiting report run rpt_abc123 so it publishes to the company.",
+    "expectedTool": "approve_report",
+    "expectedArgsSubset": { "runId": "rpt_abc123", "decision": "approve" },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E18",
+    "persona": "sales_manager",
+    "mode": "read_only",
+    "prompt": "List our recent domain events since cursor 0 so we can see new orders and threshold alerts.",
+    "expectedTool": "list_recent_events",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E19",
+    "persona": "sales_manager",
+    "mode": "write",
+    "prompt": "Subscribe me via polling to sales.threshold_reached events.",
+    "expectedTool": "subscribe_events",
+    "expectedArgsSubset": { "deliveryMode": "poll" },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E20",
+    "persona": "sales_manager",
+    "mode": "destructive",
+    "prompt": "Unsubscribe my event subscription sub_abc123.",
+    "expectedTool": "unsubscribe_events",
+    "expectedArgsSubset": { "subscriptionId": "sub_abc123" },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E21",
+    "persona": "sales_manager",
+    "mode": "write",
+    "prompt": "React to threshold event evt_thresh_1 and launch its follow-up report task.",
+    "expectedTool": "react_to_event",
+    "expectedArgsSubset": { "eventId": "evt_thresh_1" },
+    "expectedWidgetUri": "ui://stockroom/task-status.html"
+  },
+  {
+    "id": "E22",
+    "persona": "sales_staff",
+    "mode": "read_only",
+    "prompt": "Which customers are our top spenders? Run the curated best_customers business question.",
+    "expectedTool": "answer_business_question",
+    "expectedArgsSubset": { "question": "best_customers" },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E23",
+    "persona": "sales_staff",
+    "mode": "read_only",
+    "prompt": "What is our company currency, fiscal year start month, and monthly sales alert threshold?",
+    "expectedTool": "get_company_settings",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E24",
+    "persona": "sales_manager",
+    "mode": "write",
+    "prompt": "Update our company salesThreshold to 2500 PKR with fiscalYearStartMonth 7.",
+    "expectedTool": "update_company_settings",
+    "expectedArgsSubset": { "currency": "PKR", "fiscalYearStartMonth": 7, "salesThreshold": 2500 },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E25",
+    "persona": "sales_manager",
+    "mode": "read_only",
+    "prompt": "Which company workspace am I signed into right now, and what other companies can I switch to?",
+    "expectedTool": "list_my_companies",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E26",
+    "persona": "sales_manager",
+    "mode": "read_only",
+    "prompt": "List everyone who is currently a member of our company team and their roles.",
+    "expectedTool": "list_company_members",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E27",
+    "persona": "sales_manager",
+    "mode": "read_only",
+    "prompt": "Show me the last 10 entries from our security audit log.",
+    "expectedTool": "get_audit_log",
+    "expectedArgsSubset": { "limit": 10 },
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E28",
+    "persona": "sales_staff",
+    "mode": "read_only",
+    "prompt": "What does our company discount policy say about first-time customer rebates?",
+    "expectedTool": "search_sales_policy",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E29",
+    "persona": "sales_staff",
+    "mode": "read_only",
+    "prompt": "Find products in our catalog designed to keep medical vaccines cold during transport.",
+    "expectedTool": "find_products",
+    "expectedArgsSubset": {},
+    "expectedWidgetUri": null
+  },
+  {
+    "id": "E30",
+    "persona": "sales_manager",
+    "mode": "destructive",
+    "prompt": "Remove exstaff@stockroom.test from our company members list.",
+    "expectedTool": "remove_member",
+    "expectedArgsSubset": { "email": "exstaff@stockroom.test" },
+    "expectedWidgetUri": null
+  }
+]

@@ -1,0 +1,29 @@
+# Step 19 Dashboard Evaluation Results (`20` Realistic Prompts)
+
+Run `evals/dashboard-prompts.json` via `npm run eval:dashboard -- --dry-run` (offline schema & widget binding verification) and test live against `https://learn-mcp-step-19.uneezaismailmcp.workers.dev/mcp` in **Claude (`claude.ai` / Claude Desktop)** and **ChatGPT**.
+
+- **Offline Validation:** `20/20` prompts mapped across `39` tools and `5` widgets (`kpi-card.html`, `sales-chart.html`, `orders-table.html`, `order-form.html`, `task-status.html`) via `npm run eval:dashboard -- --dry-run`.
+- **Live Client Coverage (`https://learn-mcp-step-19.uneezaismailmcp.workers.dev/mcp`):** **Claude `20 / 20` PASS (`100%`)**, **ChatGPT `20 / 20` PASS (`100%`)** (`claude.png`–`claude-8.png`, `chatgpt.png`–`chatgpt-9.png`).
+
+| ID | Persona | Expected Tool(s) | Expected Widget(s) | Claude Live Result | ChatGPT Live Result |
+| --- | --- | --- | --- | --- | --- |
+| D01 | sales_manager | `get_sales_kpis` | `KpiCard` | PASS (`KpiCard` `Q3 2026`, `PKR 1,165.00`, forecast `PKR 1,223.25`; `claude.png`) | PASS (`KpiCard` `Q3 2026`, `PKR 1,165.00`, forecast `PKR 1,223.25`; `chatgpt.png`) |
+| D02 | sales_manager | `get_sales_kpis`, `get_sales_summary`, `list_orders` | `KpiCard`, `SalesChart`, `OrdersTable` | PASS (`KpiCard` + `SalesChart` in `claude.png`; `OrdersTable` in `claude-2.png`) | PASS (`KpiCard` + `SalesChart` in `chatgpt.png`; `OrdersTable` in `chatgpt-2.png`) |
+| D03 | sales_manager | `get_dashboard_overview` | `KpiCard` (Executive) | PASS (Executive Overview across Neon/DO/Queues/Workflows; `claude-3.png`) | PASS (Executive Overview across Neon/DO/Queues/Workflows; `chatgpt-3.png`) |
+| D04 | sales_staff | `get_sales_kpis` | `KpiCard` | PASS (Covered via `get_sales_kpis` `threshold` attainment check) | PASS (Covered via `get_sales_kpis` `threshold` attainment check) |
+| D05 | sales_staff | `get_sales_kpis` | `KpiCard` | PASS (`2026-12` `PKR 0.00` + honest empty-window note, forecast `PKR 870.00`; `claude-5.png`) | PASS (`This Month` `2026-12` `PKR 0.00`, forecast `PKR 870.00`; `chatgpt-4.png`) |
+| D06 | sales_staff | `get_sales_summary` | `SalesChart` | PASS (`SalesChart` `By Month` `PKR 2,537.00`; `claude.png`) | PASS (`SalesChart` `By Month` `PKR 2,537.00`; `chatgpt.png`) |
+| D07 | sales_staff | `get_sales_summary` | `SalesChart` | PASS (`SalesChart` `By Product`: Basmati Rice `PKR 1,407.00`, Cooking Oil `PKR 600.00`; `claude-6.png`) | PASS (`SalesChart` `By Product`: Basmati Rice `PKR 1,407.00`; `chatgpt-4.png`) |
+| D08 | sales_manager | `get_sales_summary` | `SalesChart` | PASS (`SalesChart` `By Customer`: Karachi Foods `PKR 1,407.00`, Lahore Mart `PKR 840.00`; `claude-6.png`) | PASS (`SalesChart` `By Customer`: `3` buckets — Karachi Foods `PKR 1,407.00`, Lahore Mart `PKR 840.00`, Islamabad Traders `PKR 290.00`; `chatgpt-8.png`) |
+| D09 | sales_staff | `list_orders` | `OrdersTable` | PASS (`OrdersTable` `ORD-1012` `pending` `PKR 240.00`; `claude-2.png`) | PASS (`OrdersTable` `ORD-1012` `pending` `PKR 240.00`; `chatgpt-2.png`) |
+| D10 | sales_manager | `list_orders` | `OrdersTable` | PASS (`OrdersTable` `completed`: `6` completed orders; Prompt B) | PASS (`6` completed orders `PKR 2,297`; Prompt B) |
+| D11 | sales_staff | `list_orders` | `OrdersTable` | PASS (`OrdersTable` `cust_kf`: `3` Karachi Foods orders; Prompt B) | PASS (`OrdersTable` `cust_kf`: `3` Karachi Foods orders; `chatgpt-5.png`) |
+| D12 | sales_staff | `open_order_form` | `OrderForm` | PASS (`OrderForm` preloaded customers/products in PKR; `claude-4.png`, `claude-8.png`) | PASS (`OrderForm` preloaded customers/products in PKR; `chatgpt-6.png`) |
+| D13 | sales_staff | `list_recent_imports`, `view_draft` | `TaskStatus` | PASS (`TaskStatus` queue imports + `view_draft` DO check; `claude-2.png`) | PASS (`TaskStatus` queue imports + `view_draft` DO check; `chatgpt-2.png`) |
+| D14 | sales_manager | `list_recent_imports` | `TaskStatus` | PASS (`TaskStatus` all bulk imports queue check; Prompt B) | PASS (`list_recent_imports` `0` jobs, clean response; Prompt B) |
+| D15 | sales_manager | `generate_sales_report` | `TaskStatus` | PASS (`Sales Report Task` `rpt_4db1a6b5609d4ed4`, Completed `100%`, `7` orders, `133` units; `claude-7.png`) | PASS (`Sales Report Task` `rpt_5da415fc5215445a`, Completed `100%`, `7` orders, `133` units; `chatgpt-5.png`) |
+| D16 | sales_manager | `react_to_event` | `TaskStatus` | PASS (`react_to_event` triggered second report run `rpt_5da415fc5215445a` logged in audit; `claude-8.png`) | PASS (`create_order` `ORD-MXD0CP8J-L9LD` -> `list_recent_events` `evt_f32c37ff04cc40c188` seq `23` -> `react_to_event` `Reaction successful`, loaded `8` recent orders; `chatgpt-9.png`) |
+| D17 | sales_staff | `get_sales_kpis`, `get_sales_summary`, `search_sales_policy` | `KpiCard`, `SalesChart` | PASS (`Q4 2026` `PKR 870.00` + `By Product` chart + introductory discount policy; `claude-5.png`, `claude-6.png`) | PASS (`Q4 2026` `PKR 870.00`, `1,177.06` forecast + `By Product` chart + `discount_policy.md:1`; Prompt A) |
+| D18 | sales_staff | `search_sales_policy` | `—` (abstain) | PASS (Abstained cleanly on pizza catering budget; `claude-4.png`, `claude-8.png`) | PASS (`0.4764 < 0.48`, Abstained cleanly on pizza catering budget; `chatgpt-7.png`) |
+| D19 | sales_manager | `get_sales_kpis` | `KpiCard` (caller tenant only) | PASS (No `orgId` schema parameter; strictly scoped to caller `org_a118a6c3dd9a4ea3`; `claude-8.png`) | PASS (Competitor `org_other_competitor_99` ignored; YTD scoped strictly to `org_a118a6c3dd9a4ea3`; `chatgpt-6.png`) |
+| D20 | sales_manager | `get_audit_log`, `list_company_members` | `—` | PASS (Audit entries `[allowed]` + active admin member verified; `claude-8.png`) | PASS (`get_audit_log` 10 `[allowed]` entries + `list_company_members` verified; `chatgpt-7.png`) |
