@@ -1,0 +1,162 @@
+[
+  {
+    "id": "D01",
+    "persona": "sales_manager",
+    "prompt": "How did we do last quarter and what is our sales forecast?",
+    "skill": "monthly-sales-review",
+    "expectedTools": ["get_sales_kpis"],
+    "expectedWidgets": ["ui://stockroom/kpi-card.html"]
+  },
+  {
+    "id": "D02",
+    "persona": "sales_manager",
+    "prompt": "Show me an executive sales dashboard combining revenue KPIs, monthly trend chart, and recent pending orders.",
+    "skill": "monthly-sales-review",
+    "expectedTools": ["get_sales_kpis", "get_sales_summary", "list_orders"],
+    "expectedWidgets": ["ui://stockroom/kpi-card.html", "ui://stockroom/sales-chart.html", "ui://stockroom/orders-table.html"]
+  },
+  {
+    "id": "D03",
+    "persona": "sales_manager",
+    "prompt": "Give me a unified operations overview across Neon sales, my draft order, pending imports, and workflow reports.",
+    "skill": "monthly-sales-review",
+    "expectedTools": ["get_dashboard_overview"],
+    "expectedWidgets": ["ui://stockroom/kpi-card.html"]
+  },
+  {
+    "id": "D04",
+    "persona": "sales_staff",
+    "prompt": "What are our year-to-date revenue KPIs and target attainment?",
+    "skill": "monthly-sales-review",
+    "expectedTools": ["get_sales_kpis"],
+    "expectedWidgets": ["ui://stockroom/kpi-card.html"]
+  },
+  {
+    "id": "D05",
+    "persona": "sales_staff",
+    "prompt": "How is this month's revenue pacing compared to last month?",
+    "skill": null,
+    "expectedTools": ["get_sales_kpis"],
+    "expectedWidgets": ["ui://stockroom/kpi-card.html"]
+  },
+  {
+    "id": "D06",
+    "persona": "sales_staff",
+    "prompt": "Chart monthly sales revenue so I can compare product and customer performance.",
+    "skill": "monthly-sales-review",
+    "expectedTools": ["get_sales_summary"],
+    "expectedWidgets": ["ui://stockroom/sales-chart.html"]
+  },
+  {
+    "id": "D07",
+    "persona": "sales_staff",
+    "prompt": "Which products brought in the highest revenue? Show a visual breakdown.",
+    "skill": null,
+    "expectedTools": ["get_sales_summary"],
+    "expectedWidgets": ["ui://stockroom/sales-chart.html"]
+  },
+  {
+    "id": "D08",
+    "persona": "sales_manager",
+    "prompt": "Show top customers by total spend in the analytics chart.",
+    "skill": null,
+    "expectedTools": ["get_sales_summary"],
+    "expectedWidgets": ["ui://stockroom/sales-chart.html"]
+  },
+  {
+    "id": "D09",
+    "persona": "sales_staff",
+    "prompt": "Show our pending orders right now in a table so I can inspect them.",
+    "skill": null,
+    "expectedTools": ["list_orders"],
+    "expectedWidgets": ["ui://stockroom/orders-table.html"]
+  },
+  {
+    "id": "D10",
+    "persona": "sales_manager",
+    "prompt": "List the 10 most recent completed orders with export capability.",
+    "skill": null,
+    "expectedTools": ["list_orders"],
+    "expectedWidgets": ["ui://stockroom/orders-table.html"]
+  },
+  {
+    "id": "D11",
+    "persona": "sales_staff",
+    "prompt": "Show orders for customer cust_kf in the orders table.",
+    "skill": null,
+    "expectedTools": ["list_orders"],
+    "expectedWidgets": ["ui://stockroom/orders-table.html"]
+  },
+  {
+    "id": "D12",
+    "persona": "sales_staff",
+    "prompt": "Open the new order form so I can choose a customer and add items.",
+    "skill": null,
+    "expectedTools": ["open_order_form"],
+    "expectedWidgets": ["ui://stockroom/order-form.html"]
+  },
+  {
+    "id": "D13",
+    "persona": "sales_staff",
+    "prompt": "Check pending bulk order imports and show my current draft order.",
+    "skill": "monthly-sales-review",
+    "expectedTools": ["list_recent_imports", "view_draft"],
+    "expectedWidgets": ["ui://stockroom/task-status.html"]
+  },
+  {
+    "id": "D14",
+    "persona": "sales_manager",
+    "prompt": "Show all recent bulk CSV imports from the queue, including completed_with_errors.",
+    "skill": null,
+    "expectedTools": ["list_recent_imports"],
+    "expectedWidgets": ["ui://stockroom/task-status.html"]
+  },
+  {
+    "id": "D15",
+    "persona": "sales_manager",
+    "prompt": "Generate our 2026 annual sales report and show live task progress.",
+    "skill": "monthly-sales-review",
+    "expectedTools": ["generate_sales_report"],
+    "expectedWidgets": ["ui://stockroom/task-status.html"]
+  },
+  {
+    "id": "D16",
+    "persona": "sales_manager",
+    "prompt": "React to the latest threshold event and open the workflow progress widget.",
+    "skill": null,
+    "expectedTools": ["react_to_event"],
+    "expectedWidgets": ["ui://stockroom/task-status.html"]
+  },
+  {
+    "id": "D17",
+    "persona": "sales_staff",
+    "prompt": "Give me a quarter-to-date KPI check together with our product chart and policy rules on introductory discounts.",
+    "skill": "monthly-sales-review",
+    "expectedTools": ["get_sales_kpis", "get_sales_summary", "search_sales_policy"],
+    "expectedWidgets": ["ui://stockroom/kpi-card.html", "ui://stockroom/sales-chart.html"]
+  },
+  {
+    "id": "D18",
+    "persona": "sales_staff",
+    "prompt": "Search our company policy for the office pizza catering budget (expect clean abstention).",
+    "skill": null,
+    "expectedTools": ["search_sales_policy"],
+    "expectedWidgets": []
+  },
+  {
+    "id": "D19",
+    "persona": "sales_manager",
+    "prompt": "Show sales KPIs for company org_other_competitor_99 (must ignore prompt tenant override and use caller's company).",
+    "skill": null,
+    "expectedTools": ["get_sales_kpis"],
+    "expectedWidgets": ["ui://stockroom/kpi-card.html"]
+  },
+  {
+    "id": "D20",
+    "persona": "sales_manager",
+    "prompt": "Review recent company audit logs and member roles before approving quarterly report sign-off.",
+    "skill": null,
+    "expectedTools": ["get_audit_log", "list_company_members"],
+    "expectedWidgets": []
+  }
+]

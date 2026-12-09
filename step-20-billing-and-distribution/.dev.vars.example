@@ -1,0 +1,20 @@
+# Copy to .dev.vars for local development (never commit .dev.vars)
+BETTER_AUTH_SECRET=replace-with-a-long-random-32-byte-secret
+REQUEST_STATE_SECRET=replace-with-a-second-32-byte-hmac-secret-for-requestState
+BETTER_AUTH_URL=http://localhost:8787
+DATABASE_URL=postgresql://neondb_owner:password@ep-shared-example.aws.neon.tech/neondb?sslmode=require
+ENTERPRISE_DATABASE_URL=postgresql://neondb_owner:password@ep-enterprise-example.aws.neon.tech/stockroom_enterprise?sslmode=require
+# API token for npm run embed / npm run eval:retrieval (named WORKERS_AI_API_TOKEN so Wrangler deploy doesn't hijack it)
+# WORKERS_AI_API_TOKEN=replace-with-workers-ai-token
+# CLOUDFLARE_ACCOUNT_ID=replace-with-account-id
+# Leave USE_TEST_EMBEDDER unset for wrangler dev with live Workers AI bge-m3; set to 1 only for offline CI/test runs
+# USE_TEST_EMBEDDER=1
+# Optional Anthropic API key for automated `npm run evals` against Claude API
+# ANTHROPIC_API_KEY=replace-with-anthropic-api-key
+# Stripe Test Mode keys (Step 20 — NEVER use sk_live_ or rk_live_)
+STRIPE_SECRET_KEY=replace-with-stripe-test-secret-key
+STRIPE_WEBHOOK_SECRET=replace-with-stripe-webhook-signing-secret
+# Reusable Stripe Test-Mode Price IDs (created idempotently via `node scripts/setup-stripe.mjs`;
+# if omitted, src/billing.ts falls back to inline test-mode price_data).
+# STRIPE_PRICE_PRO=price_replace_with_test_pro_id
+# STRIPE_PRICE_TEAM=price_replace_with_test_team_id
